@@ -85,8 +85,19 @@ infrastructure and serving-layer engineering around the existing model. The test
   - `/predictions/recent` → returned the just-scored decision from SQLite.
   - stdout showed well-formed **JSON log lines** with correlated request ids and latencies.
 - `docker compose config` → **valid**.
+- **Pushed to GitHub, CI ran for real and passed green.** The GitHub Actions run for the hardening
+  commit completed with conclusion **success**, meaning both jobs passed, including the
+  `docker-build` job that actually **builds the Docker image and smoke-tests the running container**
+  (waits for `/health`, then posts to `/predict`). So the container is verified end-to-end by CI even
+  though the local Docker daemon was unavailable.
 - The model, artifacts, and all metrics are **untouched** (no change to `models/`, `train_model.py`,
   or `stress_test.py`).
+
+### Deployment: prepared, deliberately not performed
+The service is **deploy-ready** but **not deployed** (a conscious choice to keep every resume claim
+honest). `fly.toml` is committed for a one-command Fly.io deploy, and Hugging Face Spaces (Docker) is
+a free, no-card alternative. Both build the same `Dockerfile` remotely. Until a live URL exists, the
+resume says *"built and containerized ... CI-tested,"* never *"deployed."*
 
 ---
 

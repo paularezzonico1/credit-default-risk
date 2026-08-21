@@ -14,10 +14,12 @@ What it is: an end-to-end, **explainable**, and **stress-tested** machine-learni
 predicts retail loan default on the [Give Me Some Credit](https://www.kaggle.com/c/GiveMeSomeCredit)
 dataset (150,000 borrowers), covering EDA all the way to a governed, deployable scoring app.
 
+[![CI](https://github.com/paularezzonico1/credit-default-risk/actions/workflows/ci.yml/badge.svg)](https://github.com/paularezzonico1/credit-default-risk/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3-orange)
 ![XGBoost](https://img.shields.io/badge/XGBoost-2.0-green)
 ![SHAP](https://img.shields.io/badge/SHAP-explainable-purple)
+![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
 ---
