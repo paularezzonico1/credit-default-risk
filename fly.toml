@@ -1,0 +1,35 @@
+# Fly.io deployment config for the containerized scoring API.
+# Deploy with:  fly deploy   (after `fly auth login` and `fly apps create`).
+# Fly builds the Dockerfile remotely, so no local Docker daemon is required.
+
+app = "credit-default-risk-api"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  CDR_JSON_LOGS = "true"
+  CDR_LOG_LEVEL = "INFO"
+  CDR_DB_PATH = "/app/data/prediction_log.db"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # Scale to zero when idle and wake on the next request (keeps cost near zero).
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/health"
+
+# 1 GB gives headroom for the numba/xgboost/shap import + model load at startup.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+  cpus = 1
