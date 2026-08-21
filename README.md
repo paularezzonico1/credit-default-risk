@@ -106,6 +106,33 @@ The app loads artifacts from `models/` and never retrains on a click.
 
 ---
 
+## Containerized API & CI
+The FastAPI scoring service is packaged to run as a container and is exercised by CI.
+
+```bash
+# Build and run the API in a container (multi-stage build, non-root, healthcheck)
+docker compose up --build
+# then:
+open http://localhost:8000/docs          # interactive OpenAPI UI
+curl http://localhost:8000/health        # {"status":"healthy", ...}
+```
+
+What ships with the service:
+- **Dockerfile** — multi-stage build (deps compiled in a builder stage, slim runtime), runs as a
+  non-root user, with a `HEALTHCHECK` that reports unhealthy unless the model artifacts loaded.
+- **docker-compose.yml** — one-command run, with a named volume for the prediction log.
+- **Structured JSON logging** — one JSON event per request on stdout (container-friendly).
+- **Request-timing middleware** — measures per-request latency and returns it in the
+  `X-Process-Time-Ms` header alongside a correlated `X-Request-ID`.
+- **SQLite prediction-log** — every decision is written to an embedded SQLite audit trail,
+  queryable via `GET /predictions/recent`.
+- **GitHub Actions CI** (`.github/workflows/ci.yml`) — runs the pytest suite, then builds the
+  Docker image and smoke-tests the running container on every push.
+
+The lean container dependency set lives in `requirements-api.txt` (no notebook/Streamlit stack).
+
+---
+
 ## Project Structure
 ```
 credit-default-risk/

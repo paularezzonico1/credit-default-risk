@@ -1,0 +1,30 @@
+# Run the containerized scoring API:  docker compose up --build
+# Then: open http://localhost:8000/docs  (interactive OpenAPI UI)
+#       curl  http://localhost:8000/health
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: credit-default-risk-api:latest
+    container_name: credit-default-risk-api
+    ports:
+      - "8000:8000"
+    environment:
+      CDR_LOG_LEVEL: INFO
+      CDR_JSON_LOGS: "true"
+      CDR_DB_PATH: /app/data/prediction_log.db
+    volumes:
+      # Persist the SQLite prediction-log across container restarts.
+      - prediction-log:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    restart: unless-stopped
+
+volumes:
+  prediction-log:

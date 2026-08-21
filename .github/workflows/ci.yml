@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: Test suite (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-api.txt
+          # Test-only deps. httpx is pinned because FastAPI 0.103's TestClient
+          # relies on httpx's app= transport, removed in httpx >= 0.28.
+          pip install pytest "httpx==0.24.1"
+
+      - name: Run tests
+        run: pytest -q
+
+  docker-build:
+    name: Build & smoke-test Docker image
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: credit-default-risk-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test the running container
+        run: |
+          docker run -d --name cdr -p 8000:8000 credit-default-risk-api:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health | grep -q '"status":"healthy"'; then
+              echo "API is healthy"; break
+            fi
+            echo "waiting for API... ($i)"; sleep 2
+          done
+          curl -fsS http://localhost:8000/health | grep -q '"status":"healthy"'
+          curl -fsS -X POST http://localhost:8000/predict \
+            -H 'Content-Type: application/json' \
+            -d '{"revolving_utilization":0.15,"age":45,"num_30_59_days_late":0,"debt_ratio":0.37,"monthly_income":5400,"num_open_credit_lines":8,"num_90_days_late":0,"num_real_estate_loans":1,"num_60_89_days_late":0,"num_dependents":0}' \
+            | grep -q '"decision"'
+          docker rm -f cdr

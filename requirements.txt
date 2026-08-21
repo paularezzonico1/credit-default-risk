@@ -15,8 +15,18 @@ lime==0.2.0.1
 matplotlib==3.7.2
 seaborn==0.12.2
 
+# ── Scoring API (FastAPI service) ──────────────────────
+fastapi==0.103.2
+uvicorn[standard]==0.23.2
+pydantic==1.10.8
+
 # ── App, notebook & utilities ──────────────────────────
 streamlit==1.43.1
+requests==2.31.0
 joblib==1.2.0
 threadpoolctl>=3.2.0
 jupyter
+
+# ── Test client ────────────────────────────────────────
+httpx==0.24.1
+pytest>=7.4.0

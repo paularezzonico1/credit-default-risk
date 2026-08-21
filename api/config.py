@@ -1,10 +1,10 @@
 """Application configuration, driven entirely by environment variables.
 
 Uses pydantic v1's built-in ``BaseSettings`` (the project is pinned to
-pydantic 1.10). Every operational knob — where the model artifacts live, the
-decision threshold, the database URL, the API host/port — is read from the
-environment so nothing is hardcoded and the same image can run in any
-environment by changing config alone.
+pydantic 1.10). Every operational knob (where the model artifacts live, the
+decision threshold, the SQLite prediction-log path, logging format, the API
+host/port) is read from the environment so nothing is hardcoded and the same
+image can run in any environment by changing config alone.
 """
 
 from functools import lru_cache
@@ -31,9 +31,14 @@ class Settings(BaseSettings):
     api_host: str = Field(default="0.0.0.0")
     api_port: int = Field(default=8000)
 
-    # Database connection (Postgres in compose/CI). Used from Phase B onward.
-    # Example: postgresql+psycopg2://user:pass@db:5432/credit_risk
-    database_url: Optional[str] = Field(default=None)
+    # SQLite prediction-log (audit trail of scoring decisions). In the container
+    # this points at a mounted volume so the log survives restarts.
+    db_path: Path = Field(default=_REPO_ROOT / "prediction_log.db")
+    enable_prediction_log: bool = Field(default=True)
+
+    # Logging: structured JSON on stdout by default (container-friendly).
+    log_level: str = Field(default="INFO")
+    json_logs: bool = Field(default=True)
 
     class Config:
         env_prefix = "CDR_"

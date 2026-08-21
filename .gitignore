@@ -9,3 +9,8 @@ __pycache__/
 # Tooling / OS
 .streamlit/secrets.toml
 .DS_Store
+
+# SQLite prediction-log (runtime audit trail; not source)
+*.db
+*.db-journal
+*.db-wal

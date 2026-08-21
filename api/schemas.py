@@ -113,3 +113,21 @@ class ModelInfoResponse(BaseModel):
     threshold: float
     n_features: int
     features: List[str]
+
+
+class PredictionRecord(BaseModel):
+    """One persisted scoring decision from the SQLite audit log."""
+
+    request_id: str
+    created_at: str = Field(..., description="ISO timestamp the decision was logged.")
+    model_version: str
+    probability_of_default: float
+    decision: str
+    threshold: float
+
+
+class RecentPredictionsResponse(BaseModel):
+    """Recent scoring decisions for ``GET /predictions/recent``."""
+
+    count: int = Field(..., description="Number of records returned.")
+    predictions: List[PredictionRecord]
