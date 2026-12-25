@@ -61,28 +61,33 @@ A gradient-boosted decision-tree model that estimates the probability a retail b
 
 ## Evaluation
 
-**Hold-out test ROC-AUC (single 80/20 split)**
+**Production model (leakage-safe, stratified hold-out).** Tuned XGBoost:
+**ROC-AUC 0.8685, bootstrap 95% CI [0.8604, 0.8770]** (`reports/inference.md`). Leakage-safe
+5-fold CV 0.8546 ± 0.0043. The paired-bootstrap AUC gap over logistic regression is
+**+0.066 [+0.058, +0.075]** (CI excludes zero). Probabilities are well-calibrated out of the box
+(test ECE ≈ 0.003), so no post-hoc calibration is applied (`reports/calibration.md`).
 
-| Model | Test ROC-AUC |
-|---|---|
-| Decision Tree (deep) | 0.613 |
-| Decision Tree (shallow) | 0.818 |
-| Logistic Regression (L1/L2) | 0.801 |
-| Random Forest | 0.844 |
-| MLP neural network (64, 32) | 0.844 |
-| XGBoost (default) | 0.864 |
-| **XGBoost (tuned, production)** | **0.871** |
+**Original notebook bake-off (row-order hold-out, for reference).** The fuller 7-model comparison
+below used a row-order split; its headline tuned-XGBoost AUC was 0.871. Fixing the leakage and moving
+to a stratified split changed this by ~0.002 — the leak was immaterial, but the "time-ordered" label
+was wrong and is corrected above.
 
-**5-fold stratified cross-validation (mean ± std AUC)**
-
-| Model | CV ROC-AUC |
-|---|---|
-| Logistic Regression | 0.790 ± 0.004 |
-| MLP (64, 32) | 0.834 ± 0.003 |
-| Random Forest | 0.839 ± 0.005 |
-| XGBoost | 0.858 ± 0.004 |
+| Model | Test ROC-AUC | CV ROC-AUC |
+|---|---|---|
+| Decision Tree (deep) | 0.613 | — |
+| Decision Tree (shallow) | 0.818 | — |
+| Logistic Regression (L1/L2) | 0.801 | 0.790 ± 0.004 |
+| Random Forest | 0.844 | 0.839 ± 0.005 |
+| MLP neural network (64, 32) | 0.844 | 0.834 ± 0.003 |
+| XGBoost (default) | 0.864 | — |
+| **XGBoost (tuned)** | **0.871** | **0.858 ± 0.004** |
 
 The tight CV standard deviations (≤0.005) confirm the ranking is stable, not an artifact of one split.
+
+**Quantitative extensions** (`reports/RESEARCH_REPORT.md`): probability calibration, an expected-profit
+decision rule (`PD < r/(r+LGD)`), Monte Carlo portfolio risk (independent vs one-factor Gaussian
+copula; EL/UL/VaR/ES), and bootstrap inference. Simulated stress results are kept separate from
+empirical hold-out results throughout.
 
 ---
 
