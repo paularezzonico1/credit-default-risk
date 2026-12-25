@@ -218,8 +218,12 @@ streamlit run app.py
 ---
 
 ## Key Talking Points
-1. **Leakage prevention** — a time-ordered split mirrors deployment; a random split would leak future
-   loans into training and inflate performance.
+1. **Leakage-safe validation** — a **stratified** hold-out with all preprocessing (median
+   imputation, K-Means segmentation) fit on training data only. This dataset has **no
+   date field**, so a chronological/out-of-time split is not possible; the earlier
+   "time-ordered split" was a row-order hold-out, now reported alongside the stratified
+   one only to show the choice of split is not temporal. See `reports/calibration.md`
+   and `creditrisk/` for the rebuilt, leakage-safe pipeline.
 2. **Why not accuracy?** — on a 93/7 target, "always predict no default" is 93% accurate and useless;
    AUC, recall, and threshold tuning are the right tools.
 3. **Threshold as a business decision** — 0.20 reflects the asymmetric cost of a missed default vs a

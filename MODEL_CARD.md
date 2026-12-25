@@ -50,8 +50,12 @@ A gradient-boosted decision-tree model that estimates the probability a retail b
 - **Target:** `SeriousDlqin2yrs` — 90+ days past due within 2 years. **Class balance: 6.7% positive.**
 - **Missing data:** `MonthlyIncome` (~20%) and `NumberOfDependents` (~2.6%) imputed with the median
   (robust to the heavily right-skewed income distribution).
-- **Split:** time-ordered 80/20 (first 120k rows train, last 30k test) to mimic deployment — training
-  on past loans and predicting future ones, avoiding look-ahead leakage.
+- **Split:** stratified 80/20 hold-out (random_state=42), with the 80% further split into a model-fit
+  set and a disjoint calibration set. All preprocessing (median imputation, K-Means segmentation) is
+  fit on training data only, so no test information leaks in. **This dataset has no date field**, so a
+  true chronological/out-of-time split is not possible; a row-order hold-out is reported alongside the
+  stratified one (test ROC-AUC 0.871 vs 0.869) purely to show the split is not temporal. The earlier
+  "time-ordered split" label was inaccurate and has been corrected.
 
 ---
 
@@ -131,8 +135,11 @@ management:
 
 ## Limitations
 - Trained on a single, dated, US-consumer competition dataset — limited external validity.
-- Probabilities are not formally calibrated (no Platt/isotonic step); treat as risk ranks.
-- Time-ordered split assumes the original row order is chronological; true origination dates are absent.
+- Probabilities are **evaluated for calibration** (Brier, log loss, ECE; Platt vs isotonic — see
+  `reports/calibration.md`). The uncalibrated XGBoost is already well-calibrated (test ECE ≈ 0.003) and
+  post-hoc calibration did not improve it, so none is applied.
+- The dataset has **no date field**, so no chronological/out-of-time validation is possible; the split
+  is stratified, with a row-order hold-out reported only for comparison (not a temporal split).
 - Extreme sentinel values in delinquency counts (e.g., 96/98) are left as-is.
 - Stress shocks are illustrative multipliers, not a calibrated macroeconomic model.
 
