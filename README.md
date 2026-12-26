@@ -28,8 +28,8 @@ dataset (150,000 borrowers), covering EDA all the way to a governed, deployable 
 - **11-stage pipeline:** EDA → segmentation → regularized baseline → model bake-off (incl. a neural
   network) → cross-validation & tuning → evaluation visuals → SHAP → LIME → stress testing → productionization.
 - **Rigorous validation:** 5-fold stratified cross-validation with mean ± std, not a single lucky split.
-- **Fully explainable:** SHAP waterfalls and LIME explanations for every decision — audit-ready.
-- **Stress-tested:** the portfolio is re-scored under three macroeconomic scenarios (CCAR-style).
+- **Fully explainable:** SHAP drivers for every production decision (plus LIME as a notebook cross-check) — audit-ready.
+- **Stress-tested:** Monte Carlo portfolio loss distributions (Gaussian copula) and scenario analysis — see the quantitative extensions below.
 - **Deployable:** a Streamlit app loads serialized artifacts and returns an instant, explained score.
 - **Governed:** a complete [model card](MODEL_CARD.md) documents intended use, fairness, and limitations.
 
@@ -59,6 +59,42 @@ Random Forest 0.839 ± 0.005 · **XGBoost 0.858 ± 0.004**.
 
 ![Cross-validated model performance](images/cv_performance.png)
 
+> **Note (leakage-safe rebuild).** The table above is the original notebook bake-off on a
+> **row-order** hold-out. The production pipeline has since been rebuilt leakage-safe
+> (stratified split; imputation and K-Means fit on training data only — see
+> [`creditrisk/`](creditrisk/) and the [research report](reports/RESEARCH_REPORT.md)). On the
+> stratified hold-out the tuned XGBoost scores **ROC-AUC 0.8685, bootstrap 95% CI
+> [0.8604, 0.8770]** — essentially unchanged, because the leakage turned out to be immaterial.
+> This dataset has **no date field**, so no temporal/out-of-time split is possible; the earlier
+> "time-ordered split" was row order and is now labelled as such.
+
+---
+
+## Quantitative rigor (extended analysis)
+
+A rigorous layer over the base model, emphasising defensible, reproducible findings. Full
+write-up: **[reports/RESEARCH_REPORT.md](reports/RESEARCH_REPORT.md)**. Regenerate everything with
+`make experiments` (needs `data/cs-training.csv`).
+
+1. **Probability calibration** ([report](reports/calibration.md)) — Brier / log-loss / ECE across
+   uncalibrated XGBoost, Platt, and isotonic, with calibrators fit on a disjoint validation split.
+   *Finding:* the model is already well-calibrated (test ECE ≈ 0.003); post-hoc calibration does not
+   help — a transparent negative result.
+2. **Expected-profit decision rule** ([report](reports/profit_optimization.md)) — replaces the 0.20
+   heuristic with `approve iff PD < r/(r+LGD)` over PD/LGD/EAD/margin, with sensitivity curves.
+   *Finding:* the profit-optimal threshold tracks the analytic value and shifts with the margin
+   (0.10 thin / 0.15 base / 0.26 high).
+3. **Monte Carlo portfolio risk** ([report](reports/portfolio_simulation.md)) — independent
+   Bernoulli vs one-factor Gaussian copula; EL, UL, 95%/99% VaR, Expected Shortfall; convergence
+   checks. *Finding:* expected loss is flat across correlation, but 99% VaR **triples** from
+   independent to ρ=0.20 — correlation drives capital, not expected loss.
+4. **Bootstrap inference & robustness** ([report](reports/inference.md)) — 95% CIs on AUC and loss,
+   a paired AUC-difference test, and PSI drift under simulated stress. *Finding:* XGBoost's edge over
+   logistic regression is statistically robust (AUC gap +0.066, CI excludes zero).
+
+All simulated stress results are kept explicitly separate from empirical hold-out results, and
+nothing here implies regulatory compliance or fitness for live lending.
+
 **Final model:** tuned XGBoost at threshold **0.20** (recall ≈ 51%), optimized for the lending cost
 asymmetry — a missed default costs far more than a false alarm.
 
@@ -82,14 +118,16 @@ utilization** dominate default risk.
 ---
 
 ## Macroeconomic Stress Testing
-The test portfolio is re-scored under adverse scenarios (income falls, utilization/debt rise,
-delinquencies climb). Expected loss assumes 65% LGD on a $10,000 exposure.
+The leakage-safe stratified hold-out portfolio is re-scored under adverse scenarios (income falls,
+utilization/debt rise, delinquencies climb). Expected loss assumes 65% LGD on a $10,000 exposure.
+This is illustrative multiplier-shock analysis — a sensitivity study, not a calibrated macro model —
+and complements the Monte Carlo portfolio simulation in the [research report](reports/RESEARCH_REPORT.md).
 
 | Scenario | Mean PD | Approval @0.20 | Expected loss / loan |
 |---|---|---|---|
-| Baseline | 6.6% | 91.7% | $431 |
-| Mild Recession | 8.1% | 89.1% | $525 |
-| Severe Recession | 44.4% | 0.4% | $2,889 |
+| Baseline | 6.7% | 91.5% | $434 |
+| Mild Recession | 8.0% | 89.2% | $521 |
+| Severe Recession | 39.0% | 8.0% | $2,536 |
 
 ![Stress test scenarios](images/stress_test.png)
 
@@ -218,8 +256,12 @@ streamlit run app.py
 ---
 
 ## Key Talking Points
-1. **Leakage prevention** — a time-ordered split mirrors deployment; a random split would leak future
-   loans into training and inflate performance.
+1. **Leakage-safe validation** — a **stratified** hold-out with all preprocessing (median
+   imputation, K-Means segmentation) fit on training data only. This dataset has **no
+   date field**, so a chronological/out-of-time split is not possible; the earlier
+   "time-ordered split" was a row-order hold-out, now reported alongside the stratified
+   one only to show the choice of split is not temporal. See `reports/calibration.md`
+   and `creditrisk/` for the rebuilt, leakage-safe pipeline.
 2. **Why not accuracy?** — on a 93/7 target, "always predict no default" is 93% accurate and useless;
    AUC, recall, and threshold tuning are the right tools.
 3. **Threshold as a business decision** — 0.20 reflects the asymmetric cost of a missed default vs a

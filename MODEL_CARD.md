@@ -50,35 +50,44 @@ A gradient-boosted decision-tree model that estimates the probability a retail b
 - **Target:** `SeriousDlqin2yrs` — 90+ days past due within 2 years. **Class balance: 6.7% positive.**
 - **Missing data:** `MonthlyIncome` (~20%) and `NumberOfDependents` (~2.6%) imputed with the median
   (robust to the heavily right-skewed income distribution).
-- **Split:** time-ordered 80/20 (first 120k rows train, last 30k test) to mimic deployment — training
-  on past loans and predicting future ones, avoiding look-ahead leakage.
+- **Split:** stratified 80/20 hold-out (random_state=42), with the 80% further split into a model-fit
+  set and a disjoint calibration set. All preprocessing (median imputation, K-Means segmentation) is
+  fit on training data only, so no test information leaks in. **This dataset has no date field**, so a
+  true chronological/out-of-time split is not possible; a row-order hold-out is reported alongside the
+  stratified one (test ROC-AUC 0.871 vs 0.869) purely to show the split is not temporal. The earlier
+  "time-ordered split" label was inaccurate and has been corrected.
 
 ---
 
 ## Evaluation
 
-**Hold-out test ROC-AUC (single 80/20 split)**
+**Production model (leakage-safe, stratified hold-out).** Tuned XGBoost:
+**ROC-AUC 0.8685, bootstrap 95% CI [0.8604, 0.8770]** (`reports/inference.md`). Leakage-safe
+5-fold CV 0.8546 ± 0.0043. The paired-bootstrap AUC gap over logistic regression is
+**+0.066 [+0.058, +0.075]** (CI excludes zero). Probabilities are well-calibrated out of the box
+(test ECE ≈ 0.003), so no post-hoc calibration is applied (`reports/calibration.md`).
 
-| Model | Test ROC-AUC |
-|---|---|
-| Decision Tree (deep) | 0.613 |
-| Decision Tree (shallow) | 0.818 |
-| Logistic Regression (L1/L2) | 0.801 |
-| Random Forest | 0.844 |
-| MLP neural network (64, 32) | 0.844 |
-| XGBoost (default) | 0.864 |
-| **XGBoost (tuned, production)** | **0.871** |
+**Original notebook bake-off (row-order hold-out, for reference).** The fuller 7-model comparison
+below used a row-order split; its headline tuned-XGBoost AUC was 0.871. Fixing the leakage and moving
+to a stratified split changed this by ~0.002 — the leak was immaterial, but the "time-ordered" label
+was wrong and is corrected above.
 
-**5-fold stratified cross-validation (mean ± std AUC)**
-
-| Model | CV ROC-AUC |
-|---|---|
-| Logistic Regression | 0.790 ± 0.004 |
-| MLP (64, 32) | 0.834 ± 0.003 |
-| Random Forest | 0.839 ± 0.005 |
-| XGBoost | 0.858 ± 0.004 |
+| Model | Test ROC-AUC | CV ROC-AUC |
+|---|---|---|
+| Decision Tree (deep) | 0.613 | — |
+| Decision Tree (shallow) | 0.818 | — |
+| Logistic Regression (L1/L2) | 0.801 | 0.790 ± 0.004 |
+| Random Forest | 0.844 | 0.839 ± 0.005 |
+| MLP neural network (64, 32) | 0.844 | 0.834 ± 0.003 |
+| XGBoost (default) | 0.864 | — |
+| **XGBoost (tuned)** | **0.871** | **0.858 ± 0.004** |
 
 The tight CV standard deviations (≤0.005) confirm the ranking is stable, not an artifact of one split.
+
+**Quantitative extensions** (`reports/RESEARCH_REPORT.md`): probability calibration, an expected-profit
+decision rule (`PD < r/(r+LGD)`), Monte Carlo portfolio risk (independent vs one-factor Gaussian
+copula; EL/UL/VaR/ES), and bootstrap inference. Simulated stress results are kept separate from
+empirical hold-out results throughout.
 
 ---
 
@@ -99,9 +108,9 @@ utilization/debt, higher delinquency). Expected loss assumes 65% LGD on a $10,00
 
 | Scenario | Mean predicted PD | Approval rate @0.20 | Expected loss / loan |
 |---|---|---|---|
-| Baseline | 6.6% | 91.7% | $431 |
-| Mild Recession | 8.1% | 89.1% | $525 |
-| Severe Recession | 44.4% | 0.4% | $2,889 |
+| Baseline | 6.7% | 91.5% | $434 |
+| Mild Recession | 8.0% | 89.2% | $521 |
+| Severe Recession | 39.0% | 8.0% | $2,536 |
 
 The sharp, non-linear deterioration under severe stress is the early-warning behaviour a risk
 committee uses to size capital buffers and tighten underwriting.
@@ -131,8 +140,11 @@ management:
 
 ## Limitations
 - Trained on a single, dated, US-consumer competition dataset — limited external validity.
-- Probabilities are not formally calibrated (no Platt/isotonic step); treat as risk ranks.
-- Time-ordered split assumes the original row order is chronological; true origination dates are absent.
+- Probabilities are **evaluated for calibration** (Brier, log loss, ECE; Platt vs isotonic — see
+  `reports/calibration.md`). The uncalibrated XGBoost is already well-calibrated (test ECE ≈ 0.003) and
+  post-hoc calibration did not improve it, so none is applied.
+- The dataset has **no date field**, so no chronological/out-of-time validation is possible; the split
+  is stratified, with a row-order hold-out reported only for comparison (not a temporal split).
 - Extreme sentinel values in delinquency counts (e.g., 96/98) are left as-is.
 - Stress shocks are illustrative multipliers, not a calibrated macroeconomic model.
 
