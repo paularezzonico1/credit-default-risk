@@ -197,37 +197,5 @@ def save_artifacts(cluster_scaler, kmeans, model, metadata, models_dir):
     print(sorted(os.listdir(models_dir)))
 
 
-# --- legacy helpers kept for stress_test.py / the notebook (pre-refactor) ----
-# These reproduce the ORIGINAL (leaky, full-data) behavior and are retained only
-# so existing imports keep working until stress_test is rebuilt in a later phase.
-# New code should use creditrisk.pipeline instead.
-
-def preprocess(df):
-    """LEGACY: median-impute on the full frame (used by stress_test only)."""
-    df = df.copy()
-    for col in ("MonthlyIncome", "NumberOfDependents"):
-        df[col] = df[col].fillna(df[col].median())
-    return df
-
-
-def add_cluster_feature(df):
-    """LEGACY: fit K-Means on the full frame and attach ``cluster``."""
-    from sklearn.cluster import KMeans
-
-    df = df.copy()
-    scaler = StandardScaler()
-    kmeans = KMeans(n_clusters=4, random_state=42, n_init=10)
-    df["cluster"] = kmeans.fit_predict(scaler.fit_transform(df[CLUSTER_FEATURES]))
-    cluster_scaler = StandardScaler().fit(df[CLUSTER_FEATURES])
-    return df, kmeans, cluster_scaler
-
-
-def split_data(df):
-    """LEGACY: row-order 80/20 split (used by stress_test only)."""
-    X, y = df[FEATURES], df[TARGET]
-    split = int(len(df) * 0.8)
-    return X.iloc[:split], X.iloc[split:], y.iloc[:split], y.iloc[split:]
-
-
 if __name__ == "__main__":
     main()

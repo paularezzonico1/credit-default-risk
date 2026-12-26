@@ -1,38 +1,38 @@
 """Macroeconomic stress testing for the credit-default-risk portfolio.
 
-Re-scores the hold-out test portfolio under three CCAR-style scenarios
-(baseline, mild recession, severe recession) and reports, per scenario, the
-predicted default rate, the approval rate at the production threshold, and the
-expected loss per loan.
+Re-scores the stratified hold-out portfolio under three scenarios (baseline, mild
+recession, severe recession) by shocking income down and utilization / debt /
+delinquency up, then reports the predicted default rate, approval rate at the
+production threshold, and expected loss per loan.
 
-This is the standalone counterpart to Phase 10 of the project notebook. It
-reuses the data pipeline from ``train_model`` (no duplicated loading/splitting)
-and loads the serialized model from ``models/`` — train it first with::
+Rebuilt on the leakage-safe ``creditrisk`` pipeline (the old version fit K-Means on
+the full dataset and used a row-order split). This is illustrative multiplier-shock
+scenario analysis -- a sensitivity study, not a calibrated macro model, and distinct
+from the Monte Carlo portfolio simulation in ``experiments/run_portfolio_simulation.py``.
+The same shock definitions drive the drift analysis in ``experiments/run_inference.py``.
 
     python train_model.py
     python stress_test.py
 """
+
+from __future__ import annotations
 
 import os
 
 import joblib
 import pandas as pd
 
-from train_model import (
-    CLUSTER_FEATURES,
-    add_cluster_feature,
-    find_project_root,
-    load_data,
-    preprocess,
-    split_data,
-)
+from creditrisk.config import ExperimentConfig
+from creditrisk.pipeline import load_raw, make_splits
+from train_model import fit_production_pipeline
 
 # Loss-given-default and exposure-at-default (illustrative figures).
 LGD = 0.65
 EAD = 10_000
+_FALLBACK_PARAMS = {"learning_rate": 0.1, "max_depth": 4, "n_estimators": 100}
 
-# Scenario shocks: income multiplier, utilization multiplier, debt-ratio
-# multiplier, and an additive bump to the delinquency counters.
+# Scenario shocks: income multiplier, utilization/debt multipliers, and an additive
+# bump to the delinquency counters.
 SCENARIOS = {
     "Baseline":         dict(income_mult=1.00, util_mult=1.00, debt_mult=1.00, delinq_add=0),
     "Mild Recession":   dict(income_mult=0.90, util_mult=1.15, debt_mult=1.10, delinq_add=0),
@@ -46,30 +46,12 @@ DELINQUENCY_COLS = [
 ]
 
 
-def load_artifacts(models_dir):
-    """Load the serialized scoring pipeline (model, K-Means, scaler, metadata)."""
-    paths = {
-        "model": "xgb_model.joblib",
-        "kmeans": "kmeans.joblib",
-        "cluster_scaler": "cluster_scaler.joblib",
-        "meta": "metadata.joblib",
-    }
-    missing = [f for f in paths.values() if not os.path.exists(os.path.join(models_dir, f))]
-    if missing:
-        raise FileNotFoundError(
-            f"Missing model artifacts in {models_dir}: {missing}. "
-            "Run `python train_model.py` first to generate them."
-        )
-    return {k: joblib.load(os.path.join(models_dir, f)) for k, f in paths.items()}
-
-
-def apply_scenario(Xdf, kmeans, cluster_scaler,
-                   income_mult, util_mult, debt_mult, delinq_add):
-    """Return a shocked copy of ``Xdf`` with the cluster feature recomputed.
+def apply_scenario(Xdf, income_mult, util_mult, debt_mult, delinq_add):
+    """Return a shocked copy of the raw-feature frame.
 
     Income shrinks, utilization/debt rise (utilization capped at 2.0), and the
-    delinquency counters climb. The borrower's K-Means cluster is re-derived
-    from the shocked segmentation features.
+    delinquency counters climb. The leakage-safe pipeline re-derives each borrower's
+    K-Means segment internally when it scores the shocked frame.
     """
     s = Xdf.copy()
     s["MonthlyIncome"] *= income_mult
@@ -79,16 +61,15 @@ def apply_scenario(Xdf, kmeans, cluster_scaler,
     s["DebtRatio"] *= debt_mult
     for col in DELINQUENCY_COLS:
         s[col] = s[col] + delinq_add
-    s["cluster"] = kmeans.predict(cluster_scaler.transform(s[CLUSTER_FEATURES]))
     return s
 
 
-def run_stress_test(model, X_test, kmeans, cluster_scaler, threshold):
-    """Score the portfolio under every scenario; return a summary DataFrame."""
+def run_stress_test(pipe, X_test, threshold):
+    """Score the hold-out portfolio under every scenario; return a summary DataFrame."""
     rows = []
     for name, shock in SCENARIOS.items():
-        Xs = apply_scenario(X_test, kmeans, cluster_scaler, **shock)
-        proba = model.predict_proba(Xs)[:, 1]
+        Xs = apply_scenario(X_test, **shock)
+        proba = pipe.predict_proba(Xs)[:, 1]
         rows.append({
             "Scenario": name,
             "Pred. Default Rate": proba.mean(),
@@ -125,28 +106,25 @@ def plot_stress_test(stress_df, out_path):
     print(f"Saved chart to {out_path}")
 
 
-def main(save_chart=True):
-    """Reconstruct the hold-out portfolio and run the stress test."""
-    root = find_project_root()
-    models_dir = os.path.join(root, "models")
-    data_path = os.path.join(root, "data", "cs-training.csv")
+def main(config: ExperimentConfig | None = None, save_chart: bool = True):
+    """Rebuild the leakage-safe hold-out portfolio and run the stress test."""
+    config = config or ExperimentConfig()
+    config.ensure_dirs()
 
-    art = load_artifacts(models_dir)
+    df = load_raw(config.data_path)
+    splits = make_splits(df, config)
+    meta_path = config.models_dir / "metadata.joblib"
+    meta = joblib.load(meta_path) if meta_path.exists() else {}
+    params = meta.get("xgb_params", _FALLBACK_PARAMS)
+    threshold = float(meta.get("threshold", config.threshold))
 
-    # Rebuild the exact hold-out portfolio via the shared train_model pipeline.
-    df = preprocess(load_data(data_path))
-    df, _, _ = add_cluster_feature(df)
-    _, X_test, _, _ = split_data(df)
-
-    threshold = art["meta"]["threshold"]
-    stress_df = run_stress_test(
-        art["model"], X_test, art["kmeans"], art["cluster_scaler"], threshold
-    )
-    print("\nPortfolio stress test:")
+    pipe = fit_production_pipeline(splits.X_train, splits.y_train, params, config)
+    stress_df = run_stress_test(pipe, splits.X_test, threshold)
+    print("\nPortfolio stress test (leakage-safe stratified hold-out):")
     print(stress_df.round(3).to_string())
 
     if save_chart:
-        plot_stress_test(stress_df, os.path.join(root, "images", "stress_test.png"))
+        plot_stress_test(stress_df, os.path.join(config.images_dir, "stress_test.png"))
     return stress_df
 
 

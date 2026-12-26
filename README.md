@@ -118,14 +118,16 @@ utilization** dominate default risk.
 ---
 
 ## Macroeconomic Stress Testing
-The test portfolio is re-scored under adverse scenarios (income falls, utilization/debt rise,
-delinquencies climb). Expected loss assumes 65% LGD on a $10,000 exposure.
+The leakage-safe stratified hold-out portfolio is re-scored under adverse scenarios (income falls,
+utilization/debt rise, delinquencies climb). Expected loss assumes 65% LGD on a $10,000 exposure.
+This is illustrative multiplier-shock analysis — a sensitivity study, not a calibrated macro model —
+and complements the Monte Carlo portfolio simulation in the [research report](reports/RESEARCH_REPORT.md).
 
 | Scenario | Mean PD | Approval @0.20 | Expected loss / loan |
 |---|---|---|---|
-| Baseline | 6.6% | 91.7% | $431 |
-| Mild Recession | 8.1% | 89.1% | $525 |
-| Severe Recession | 44.4% | 0.4% | $2,889 |
+| Baseline | 6.7% | 91.5% | $434 |
+| Mild Recession | 8.0% | 89.2% | $521 |
+| Severe Recession | 39.0% | 8.0% | $2,536 |
 
 ![Stress test scenarios](images/stress_test.png)
 

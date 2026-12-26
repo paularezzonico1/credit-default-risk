@@ -108,9 +108,9 @@ utilization/debt, higher delinquency). Expected loss assumes 65% LGD on a $10,00
 
 | Scenario | Mean predicted PD | Approval rate @0.20 | Expected loss / loan |
 |---|---|---|---|
-| Baseline | 6.6% | 91.7% | $431 |
-| Mild Recession | 8.1% | 89.1% | $525 |
-| Severe Recession | 44.4% | 0.4% | $2,889 |
+| Baseline | 6.7% | 91.5% | $434 |
+| Mild Recession | 8.0% | 89.2% | $521 |
+| Severe Recession | 39.0% | 8.0% | $2,536 |
 
 The sharp, non-linear deterioration under severe stress is the early-warning behaviour a risk
 committee uses to size capital buffers and tighten underwriting.
